@@ -1,0 +1,126 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b3c65ba0-6956-47f3-9bd0-dc9b66432723",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,cardano&vs_currencies=usd&include_24hr_change=true",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        208,
+        0
+      ],
+      "id": "78509bf2-25c7-4255-a358-63738dc895dd",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Obtener datos de la API (es un objeto, no un array)\nconst cryptoData = $input.item.json;\n\n// Procesar cada criptomoneda (convertir objeto a array)\nconst processedData = Object.keys(cryptoData).map(coinId => {\n  const coin = cryptoData[coinId];\n  const priceChange = coin.usd_24h_change || 0;\n  \n  // Determinar tendencia\n  let trendEmoji = '';\n  let trendText = '';\n  \n  if (priceChange > 2) {\n    trendEmoji = '🚀';\n    trendText = 'FUERTE ALZA';\n  } else if (priceChange > 0) {\n    trendEmoji = '📈';\n    trendText = 'ALZA MODERADA';\n  } else if (priceChange > -2) {\n    trendEmoji = '➡️';\n    trendText = 'ESTABLE';\n  } else if (priceChange > -5) {\n    trendEmoji = '📉';\n    trendText = 'BAJA MODERADA';\n  } else {\n    trendEmoji = '🔴';\n    trendText = 'FUERTE BAJA';\n  }\n  \n  // Formatear precio\n  const price = coin.usd;\n  const formattedPrice = price >= 1 ? \n    `$${price.toFixed(2)}` : \n    `$${price.toFixed(6)}`;\n  \n  // Nombre formateado\n  const coinNames = {\n    bitcoin: 'Bitcoin',\n    ethereum: 'Ethereum',\n    cardano: 'Cardano',\n    solana: 'Solana',\n    polkadot: 'Polkadot'\n  };\n  \n  return {\n    id: coinId,\n    name: coinNames[coinId] || coinId,\n    symbol: coinId.substring(0, 3).toUpperCase(),\n    price: formattedPrice,\n    priceChange: priceChange.toFixed(2),\n    trendEmoji: trendEmoji,\n    trendText: trendText,\n    rawPrice: price,\n    rawChange: priceChange\n  };\n});\n\n// Ordenar por precio (de mayor a menor)\nprocessedData.sort((a, b) => b.rawPrice - a.rawPrice);\n\n// Construir mensaje para Telegram (Markdown)\nfunction buildTelegramMessage(data) {\n  const now = new Date();\n  const dateStr = now.toLocaleDateString('es-MX', {\n    weekday: 'long',\n    day: 'numeric',\n    month: 'long',\n    year: 'numeric'\n  });\n  const timeStr = now.toLocaleTimeString('es-MX', {\n    hour: '2-digit',\n    minute: '2-digit'\n  });\n  \n  let message = `📊 *CRYPTO MARKET MONITOR*\\n`;\n  message += `📅 ${dateStr}\\n`;\n  message += `🕐 ${timeStr} (MX)\\n`;\n  message += `━━━━━━━━━━━━━━━━━━━━━\\n\\n`;\n  \n  data.forEach((coin, index) => {\n    // Emoji de posición\n    const positionEmojis = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];\n    const posEmoji = positionEmojis[index] || '•';\n    \n    const changeSymbol = coin.rawChange >= 0 ? '🟢' : '🔴';\n    const arrow = coin.rawChange >= 0 ? '📈' : '📉';\n    \n    message += `${posEmoji} *${coin.name}* (${coin.symbol})\\n`;\n    message += `💰 Precio: ${coin.price}\\n`;\n    message += `${changeSymbol} 24h: ${arrow} *${coin.priceChange}%*\\n`;\n    message += `📊 ${coin.trendEmoji} ${coin.trendText}\\n`;\n    message += `━━━━━━━━━━━━━━━━━━━━━\\n`;\n  });\n  \n  // Resumen del mercado\n  const avgChange = data.reduce((sum, coin) => sum + coin.rawChange, 0) / data.length;\n  const sentiment = avgChange > 1 ? '🟢 Optimista' : \n                    avgChange > -1 ? '🟡 Neutral' : '🔴 Pesimista';\n  \n  message += `\\n📊 *Resumen del Mercado*\\n`;\n  message += `📈 Sentimiento: ${sentiment}\\n`;\n  message += `📊 Promedio 24h: ${avgChange.toFixed(2)}%\\n`;\n  message += `🔗 Datos: CoinGecko\\n`;\n  message += `🔄 Actualizado: ${timeStr}`;\n  \n  return message;\n}\n\n// Generar el mensaje\nconst telegramMessage = buildTelegramMessage(processedData);\n\n// Devolver los datos procesados para el siguiente nodo\nreturn [{\n  json: {\n    processedData: processedData,\n    message: telegramMessage,\n    timestamp: new Date().toISOString(),\n    totalCryptos: processedData.length\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "76259839-c997-4b64-b418-3468d016afe4",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "chatId": "7050047482",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        656,
+        0
+      ],
+      "id": "cec8fd85-1898-43f3-9b6f-cdcc9b0d0f03",
+      "name": "Send a text message",
+      "webhookId": "a49bb43c-816b-4957-8aba-1e54a674347d",
+      "credentials": {
+        "telegramApi": {
+          "id": "UR0nSY5eQhhVRTL3",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "bdbd802f-de98-4641-af22-857ba0f750a7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a20bd0e91db4f66dd4b880ee9cff769c7faf056e24b435f6c8fd5f2e76250f55"
+  },
+  "nodeGroups": [],
+  "id": "KKRKRMKb8jMdjh8a",
+  "tags": []
+}
